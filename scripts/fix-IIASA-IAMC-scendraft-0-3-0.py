@@ -2,6 +2,7 @@
 Re-write emissions files received from IIASA (Jarmo :))
 """
 
+# %%
 from __future__ import annotations
 
 import shutil
@@ -28,6 +29,7 @@ from input4mips_validation.validation.file import get_validate_file_result
 from input4mips_validation.xarray_helpers.iris import ds_from_iris_cubes
 
 
+# %%
 def add_correct_time_bounds(
     ds: netCDF4.Dataset,
     ds_fixed: netCDF4.Dataset,
@@ -94,10 +96,8 @@ def add_correct_time_bounds(
     return ds_fixed
 
 
-def rewrite_anthro_file(
-    fp: Path,
-    out_dir: Path,
-    verbose: bool = True,
+def rewrite_anthro_file(  # noqa: PLR0915
+    fp: Path, out_dir: Path, verbose: bool = True, supplemental: bool = False
 ):
     """
     Re-write anthropogenic emissions file
@@ -115,7 +115,10 @@ def rewrite_anthro_file(
     """
     ds = netCDF4.Dataset(fp)
 
-    fixed_file = out_dir / fp.name.replace("_gn", "-0-3-0_gn")
+    if supplemental:
+        fixed_file = out_dir / fp.name.replace("_gn", "-0-3-0-supplemental_gn")
+    else:
+        fixed_file = out_dir / fp.name.replace("_gn", "-0-3-0_gn")
     ds_fixed = netCDF4.Dataset(fixed_file, "w")
 
     if verbose:
@@ -192,8 +195,21 @@ def rewrite_anthro_file(
 
         copy_variable(ds, ds_fixed, variable)
 
-    v_name = fp.name.split("_")[0]
+    # v_name = fp.name.split("_")[0]
     v_name = ds.getncattr("variable_id")
+
+    # Replace 'VOC' with 'NMVOC' if variable_id starts with 'VOC'
+    if not supplemental:
+        if v_name.startswith("VOC"):
+            print("Renaming variable VOC to NMVOC (anthro)")
+            v_name = v_name.replace("VOC", "NMVOC", 1)
+            ds_fixed.setncattr("variable_id", v_name)
+        # Replace 'Sulfur' with 'SO2' if variable_id starts with 'Sulfur'
+        if v_name.startswith("Sulfur"):
+            print("Renaming variable SO2 to Sulfur (anthro)")
+            v_name = v_name.replace("Sulfur", "SO2", 1)
+            ds_fixed.setncattr("variable_id", v_name)
+
     ds_fixed[v_name].setncattr(
         "long_name", f"{v_name.split('_')[0]} anthropogenic emissions"
     )
@@ -280,6 +296,18 @@ def rewrite_air_anthro_file(
             print(f"Copying {variable}")
 
         copy_variable(ds, ds_fixed, variable)
+
+    v_name = ds.getncattr("variable_id")
+    # Replace 'VOC' with 'NMVOC' if variable_id starts with 'VOC'
+    if v_name.startswith("VOC"):
+        print("Renaming variable VOC to NMVOC (anthro_AIR)")
+        v_name = v_name.replace("VOC", "NMVOC", 1)
+        ds_fixed.setncattr("variable_id", v_name)
+    # Replace 'Sulfur' with 'SO2' if variable_id starts with 'Sulfur'
+    if v_name.startswith("Sulfur"):
+        print("Renaming variable SO2 to Sulfur (anthro_AIR)")
+        v_name = v_name.replace("Sulfur", "SO2", 1)
+        ds_fixed.setncattr("variable_id", v_name)
 
     ds.close()
     ds_fixed.close()
@@ -376,6 +404,18 @@ def rewrite_openburning_file(
 
         copy_variable(ds, ds_fixed, variable)
 
+    v_name = ds.getncattr("variable_id")
+    # Replace 'VOC' with 'NMVOCbulk' if variable_id starts with 'VOC'
+    if v_name.startswith("VOC"):
+        print("Renaming variable VOC to NMVOCbulk (openburning)")
+        v_name = v_name.replace("VOC", "NMVOCbulk", 1)
+        ds_fixed.setncattr("variable_id", v_name)
+    # Replace 'Sulfur' with 'SO2' if variable_id starts with 'Sulfur'
+    if v_name.startswith("Sulfur"):
+        print("Renaming variable Sulfur to SO2 (openburning)")
+        v_name = v_name.replace("Sulfur", "SO2", 1)
+        ds_fixed.setncattr("variable_id", v_name)
+
     ds.close()
     ds_fixed.close()
 
@@ -424,9 +464,12 @@ def main():
     """
     Re-write the files
     """
-    SOURCE_DIR = Path("../input4MIPs_CVs/iiasa-20250928")
-    TMP_DIR = Path("../input4MIPs_CVs/iiasa-20250928-rewrite")
-    OUT_DIR = Path("../input4MIPs_CVs/iiasa-20250928-drs")
+    # SOURCE_DIR = Path("../input4MIPs_CVs/iiasa-20250928")
+    # TMP_DIR = Path("../input4MIPs_CVs/iiasa-20250928-rewrite")
+    # OUT_DIR = Path("../input4MIPs_CVs/iiasa-20250928-drs")
+    SOURCE_DIR = Path("D:/concordia-results/temp_v03_fix/v0_3_files")
+    TMP_DIR = Path("D:/concordia-results/temp_v03_fix/v0_3_files-rewrite")
+    OUT_DIR = Path("D:/concordia-results/temp_v03_fix/v0_3_files-drs")
 
     CV_SOURCE = "https://raw.githubusercontent.com/jkikstra/input4MIPs_CVs/refs/heads/source_id_scenariomip-emissions/CVs/"
 
@@ -440,6 +483,10 @@ def main():
 
     for f in SOURCE_DIR.glob("*em-openburning*.nc"):
         rewrite_openburning_file(f, TMP_DIR)
+
+    # supplemental VOC anthro
+    for f in SOURCE_DIR.glob("*em-speciated-VOC-anthro*.nc"):
+        rewrite_anthro_file(f, TMP_DIR, supplemental=True)
 
     OUT_DIR.mkdir(exist_ok=True, parents=True)
     for tmp_file in TMP_DIR.glob("*.nc"):
